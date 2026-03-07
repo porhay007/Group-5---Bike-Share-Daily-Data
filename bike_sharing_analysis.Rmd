@@ -1,0 +1,372 @@
+---
+title: "Bike Sharing Analysis"
+Author: Porhay Rouen
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+---
+
+```{r}
+library(ggplot2)
+library(dplyr)
+```
+
+# Data Preparation
+
+```{r}
+# Load data
+bike <- read.csv("bike_sharing_daily.csv")
+
+# Convert categorical variables to factors
+bike$season <- factor(bike$season,     levels = 1:4,
+                          labels = c("Spring","Summer","Fall","Winter"))
+bike$mnth <- factor(bike$mnth,       levels = 1:12,
+                          labels = month.abb)
+bike$holiday <- factor(bike$holiday,    levels = 0:1,
+                          labels = c("No","Yes"))
+bike$weekday <- factor(bike$weekday,    levels = 0:6,
+                          labels = c("Sun","Mon","Tue","Wed","Thu","Fri","Sat"))
+bike$workingday <- factor(bike$workingday, levels = 0:1,
+                          labels = c("No","Yes"))
+bike$weathersit <- factor(bike$weathersit, levels = 1:3,
+                          labels = c("Clear","Misty","Light Snow/Rain"))
+
+# Split into train (2011) and test (2012)
+train <- bike %>% filter(yr == 0)
+test  <- bike %>% filter(yr == 1)
+
+cat("Training rows (2011):", nrow(train), "\n")
+cat("Test rows (2012):",     nrow(test),  "\n")
+```
+
+---
+
+# Part 1: Exploratory Data Analysis (2011 Training Data)
+
+## 1.1 – Response Variable: Daily Count (cnt)
+
+```{r}
+summary(train$cnt)
+
+ggplot(train, aes(x = cnt)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  labs(title = "Distribution of Daily Bike Rentals (2011)",
+       x = "Daily Count", y = "Frequency")
+```
+**cnt histogram:**
+
+The distribution of daily rentals is roughly bell-shaped, centered around 4000–5000 rides, with a slight right skew. There are no extreme outliers.
+
+
+
+## 1.2 – Categorical Predictors
+
+```{r}
+# Season
+ggplot(train, aes(x = season, y = cnt, fill = season)) +
+  geom_boxplot() +
+  labs(title = "Daily Rentals by Season", x = "Season", y = "Count") +
+  theme(legend.position = "none")
+
+```
+**Season Box plot**
+
+Fall has the highest median rentals, followed by Summer. Spring has the lowest, suggesting ridership is strongly tied to warmer weather.
+
+
+```{r}
+
+# Month
+ggplot(train, aes(x = mnth, y = cnt, fill = mnth)) +
+  geom_boxplot() +
+  labs(title = "Daily Rentals by Month", x = "Month", y = "Count") +
+  theme(legend.position = "none")
+
+```
+**Month Box Plot**
+
+Rentals peak around June–September and drop sharply in winter months (Dec–Feb), reflecting a clear seasonal trend across the year.
+
+```{r}
+ 
+# Holiday
+ggplot(train, aes(x = holiday, y = cnt, fill = holiday)) +
+  geom_boxplot() +
+  labs(title = "Daily Rentals: Holiday vs Non-Holiday", x = "Holiday", y = "Count") +
+  theme(legend.position = "none")
+
+```
+**Holiday Box Plot **
+
+Holidays tend to have slightly lower median rentals compared to non-holidays, though the difference is small and there is significant overlap.
+
+
+```{r}
+# Weekday
+ggplot(train, aes(x = weekday, y = cnt, fill = weekday)) +
+  geom_boxplot() +
+  labs(title = "Daily Rentals by Day of Week", x = "Day", y = "Count") +
+  theme(legend.position = "none")
+
+```
+
+**Weekday Box Plot**
+
+Ridership is fairly consistent across all days of the week, with no dramatic differences — suggesting both commuters and leisure riders contribute throughout the week.
+
+
+```{r}
+# Working Day
+ggplot(train, aes(x = workingday, y = cnt, fill = workingday)) +
+  geom_boxplot() +
+  labs(title = "Daily Rentals: Working Day vs Non-Working Day",
+       x = "Working Day", y = "Count") +
+  theme(legend.position = "none")
+
+
+```
+**Working Day Box Plot**
+
+Working days show slightly higher median rentals than non-working days, but the effect is modest.
+
+
+```{r}
+# Weather Situation
+ggplot(train, aes(x = weathersit, y = cnt, fill = weathersit)) +
+  geom_boxplot() +
+  labs(title = "Daily Rentals by Weather Situation",
+       x = "Weather", y = "Count") +
+  theme(legend.position = "none")
+```
+
+**Weather Box Plot**
+
+Clear weather leads to the highest rentals. Misty conditions reduce ridership somewhat, and light snow/rain days see the lowest counts by far.
+
+
+
+**Numerical summaries for categorical variables:**
+```{r}
+cat("--- Season ---\n"); print(tapply(train$cnt, train$season, summary))
+cat("--- Month ---\n"); print(tapply(train$cnt, train$mnth, summary))
+cat("--- Holiday ---\n"); print(tapply(train$cnt, train$holiday, summary))
+cat("--- Weekday ---\n"); print(tapply(train$cnt, train$weekday, summary))
+cat("--- WorkingDay ---\n");print(tapply(train$cnt, train$workingday, summary))
+cat("--- WeatherSit ---\n");print(tapply(train$cnt, train$weathersit, summary))
+```
+
+## 1.3 – Continuous Predictors
+
+```{r}
+cont_vars <- c("temp", "atemp", "hum", "windspeed")
+
+for (v in cont_vars) {
+  p <- ggplot(train, aes_string(x = v, y = "cnt")) +
+    geom_point(alpha = 0.4, color = "steelblue") +
+    geom_smooth(method = "lm", se = TRUE, color = "red") +
+    labs(title = paste("Daily Count vs", v), x = v, y = "Count")
+  print(p)
+}
+
+# Numerical summaries
+summary(train[, cont_vars])
+
+# Correlations with cnt
+cat("\nCorrelations with cnt:\n")
+cor(train[, c(cont_vars, "cnt")])[,"cnt"]
+```
+
+**Temp / Atemp Scatter plot:**
+
+There is a strong positive linear relationship — as temperature rises, daily rentals increase significantly. This makes temp one of the strongest individual predictors.
+
+**Hum Scatter plot:**
+
+Higher humidity is associated with fewer rentals, though the relationship is weaker and more scattered compared to temperature.
+
+**Wind speed Scatter plot:**
+
+Wind speed has a weak negative relationship with rentals — higher winds slightly reduce ridership, but the trend is not very strong.
+
+
+---
+
+# Part 2: Individual Simple Linear Regression Models (2011 Data)
+
+```{r}
+# Helper: print summary + residual plots for a model
+eval_model <- function(model, name) {
+  cat("\n========================================\n")
+  cat("Model:", name, "\n")
+  cat("========================================\n")
+  print(summary(model))
+  par(mfrow = c(1, 2))
+  plot(model, which = 1, main = paste(name, "– Residuals vs Fitted"))
+  plot(model, which = 2, main = paste(name, "– Normal Q-Q"))
+  par(mfrow = c(1, 1))
+}
+```
+
+## 2.1 – cnt ~ season
+
+```{r}
+m_season <- lm(cnt ~ season, data = train)
+eval_model(m_season, "cnt ~ season")
+```
+
+*cnt ~ season:* Season is a significant predictor. Fall shows the highest average ridership; Spring the lowest. The R² indicates season explains a meaningful portion of variation in daily counts.
+
+---
+
+## 2.2 – cnt ~ mnth
+
+```{r}
+m_mnth <- lm(cnt ~ mnth, data = train)
+eval_model(m_mnth, "cnt ~ mnth")
+```
+
+*cnt ~ mnth:* Month captures seasonal trends at a finer resolution than season. Summer and early fall months (Jun–Sep) have significantly higher ridership.
+
+---
+
+## 2.3 – cnt ~ holiday
+
+```{r}
+m_holiday <- lm(cnt ~ holiday, data = train)
+eval_model(m_holiday, "cnt ~ holiday")
+```
+
+*cnt ~ holiday* The holiday effect has a small negative coefficient, but R² is very low, indicating holiday status alone is a weak predictor of daily count.
+
+---
+
+## 2.4 – cnt ~ weekday
+
+```{r}
+m_weekday <- lm(cnt ~ weekday, data = train)
+eval_model(m_weekday, "cnt ~ weekday")
+```
+
+*cnt ~ weekday:* Weekday differences in counts are relatively modest; R² is low, suggesting the day of week alone does not strongly predict daily ridership.
+
+---
+
+## 2.5 – cnt ~ workingday
+
+```{r}
+m_workingday <- lm(cnt ~ workingday, data = train)
+eval_model(m_workingday, "cnt ~ workingday")
+```
+
+*cnt ~ workingday:* Working days show slightly higher average counts, but R² is very low — workingday alone is a weak predictor.
+
+---
+
+## 2.6 – cnt ~ weathersit
+
+```{r}
+m_weathersit <- lm(cnt ~ weathersit, data = train)
+eval_model(m_weathersit, "cnt ~ weathersit")
+```
+
+*cnt ~ weathersit:* Adverse weather (light snow/rain) is associated with substantially fewer rentals. Weather situation is a moderately strong predictor.
+
+---
+
+## 2.7 – cnt ~ temp
+
+```{r}
+m_temp <- lm(cnt ~ temp, data = train)
+eval_model(m_temp, "cnt ~ temp")
+```
+
+*cnt ~ temp:* Temperature is one of the strongest individual predictors. As temperature increases, daily rentals increase substantially. The Q-Q plot should be checked for normality of residuals.
+
+---
+
+## 2.8 – cnt ~ atemp
+
+```{r}
+m_atemp <- lm(cnt ~ atemp, data = train)
+eval_model(m_atemp, "cnt ~ atemp")
+```
+
+*cnt ~ atemp:* I feel like temperature (atemp) performs similarly to temp, as the two are highly correlated (~0.99). Using both in the same model would introduce multicollinearity.
+
+---
+
+## 2.9 – cnt ~ hum
+
+```{r}
+m_hum <- lm(cnt ~ hum, data = train)
+eval_model(m_hum, "cnt ~ hum")
+```
+
+*cnt ~ hum:* Humidity has a negative relationship with ridership, but R² is relatively low, suggesting it is a weaker predictor on its own.
+
+---
+
+## 2.10 – cnt ~ windspeed
+
+```{r}
+m_windspeed <- lm(cnt ~ windspeed, data = train)
+eval_model(m_windspeed, "cnt ~ windspeed")
+```
+
+*cnt ~ windspeed:* Wind speed shows a weak negative relationship with daily counts. R² is low, making it one of the weaker individual predictors.
+
+---
+
+## 2.11 – Summary Comparison of All Simple Models
+
+```{r}
+models <- list(
+  season     = m_season,
+  mnth       = m_mnth,
+  holiday    = m_holiday,
+  weekday    = m_weekday,
+  workingday = m_workingday,
+  weathersit = m_weathersit,
+  temp       = m_temp,
+  atemp      = m_atemp,
+  hum        = m_hum,
+  windspeed  = m_windspeed
+)
+
+summary_table <- data.frame(
+  Predictor = names(models),
+  R_squared = sapply(models, function(m) round(summary(m)$r.squared, 4)),
+  Adj_R_squared = sapply(models, function(m) round(summary(m)$adj.r.squared, 4)),
+  F_statistic = sapply(models, function(m) {
+    fs <- summary(m)$fstatistic
+    if (!is.null(fs)) round(fs[1], 2) else NA
+  }),
+  p_value = sapply(models, function(m) {
+    fs <- summary(m)$fstatistic
+    if (!is.null(fs)) signif(pf(fs[1], fs[2], fs[3], lower.tail = FALSE), 4) else NA
+  })
+)
+
+rownames(summary_table) <- NULL
+print(summary_table)
+```
+
+
+Overall, the predictors vary widely in how well they explain daily bike rentals on their own.
+
+- temp and atemp are the strongest individual predictors, with R² of 0.5948 and 0.6011 respectively, meaning they explain about 60% of the variation in daily counts. This makes intuitive sense — people are much more likely to rent bikes in comfortable temperatures. Since the two are nearly identical in performance (and highly correlated), only one should be used in a multiple regression model.
+
+- season and mnth are also strong predictors (R² = 0.5724 and 0.7004). Month performs the best of all predictors, capturing fine-grained seasonal patterns throughout the year. Both are statistically significant with extremely small p-values.
+
+- weathersit is a moderate predictor (R² = 0.1104), confirming that bad weather discourages ridership, though it alone doesn't explain most of the variation.
+
+- windspeed and hum are weak predictors (R² = 0.0773 and ~0.00), with windspeed being marginally significant (p < 0.001) and humidity essentially having no linear relationship with daily counts.
+
+- holiday, weekday, and workingday are the weakest predictors, with R² values near zero and p-values well above 0.05, indicating they are not statistically significant on their own and contribute very little to explaining ridership
+
+
+```{r}
+head(train)
+```
+
